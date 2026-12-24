@@ -48,13 +48,17 @@ Polygon geometry ถูก serve เป็น static file ที่ `GET /geo/fi
 
 ```bash
 npm install
-cp .env.example .env      # แก้ secret จริงก่อน deploy
+cp .env.example .env      # ใส่ JWT secret สองค่า (ดูด้านล่าง) ไม่อย่างนั้นแอปจะไม่ start
 npm run db:up              # Postgres local ผ่าน Docker (dev เท่านั้น)
 npm run prisma:migrate      # สร้างตารางตาม prisma/schema.prisma
 npm run start:dev           # http://localhost:3000
 ```
 
 ทดสอบแล้วด้วยมือ (register → login → /users/me → สร้าง visit → mark ownership guard → logout invalidate refresh token → /stats/me) ทำงานถูกต้องครบทุกเคส
+
+`JWT_ACCESS_SECRET` และ `JWT_REFRESH_SECRET` ต้องยาวอย่างน้อย 32 ตัวอักษรและไม่ซ้ำกัน สร้างแต่ละค่าด้วย `openssl rand -hex 32`
+
+`TRUST_PROXY_HOPS` คือจำนวน reverse proxy ที่อยู่หน้า API (ค่าเริ่มต้น 0) ใช้หา IP จริงของ client สำหรับ rate limit — น้อยไปผู้ใช้ทุกคนจะถูกนับรวมกัน มากไป client ปลอม IP ได้ ให้ตรวจจากโฮสต์ที่ใช้จริง
 
 `WEB_ORIGIN` ใน `.env` ต้องตรงกับ origin จริงของ `nihon-tabi-web` (เช่น `http://localhost:3001` ตอน dev, โดเมน Vercel จริงตอน deploy) — ใช้ตั้งค่า CORS ให้อนุญาต credentials (cookie) จาก origin นั้นเท่านั้น ผิดแล้ว refresh token cookie จะไม่ถูกส่ง/รับ
 
@@ -78,7 +82,7 @@ GET    /visits?prefectureId=&status=      (ต้องมี access token, ก�
 POST   /visits
 PATCH  /visits/:id
 DELETE /visits/:id
-POST   /visits/:id/photos/presign  -- ขอ presigned PUT URL ไป R2 (body: { contentType })
+POST   /visits/:id/photos/presign  -- ขอ presigned PUT URL ไป R2 (body: { contentType, size }) size ไม่เกิน 15 MB
 POST   /visits/:id/photos          -- บันทึก url หลังอัปโหลดขึ้น R2 สำเร็จแล้ว
 DELETE /photos/:id
 
@@ -104,11 +108,15 @@ DELETE /trips/:id/days/:dayId
 
 แต่ละครั้งที่ `register`/`login` จะสร้าง session ของตัวเอง (ตาราง `sessions`) เว็บและ Android จึง login พร้อมกันได้ และ `logout` ออกเฉพาะ session ปัจจุบัน — refresh token ใช้ได้ครั้งเดียว ใช้แล้วต้องเปลี่ยนไปใช้ตัวใหม่ที่ได้กลับมา ถ้าเรียก `refresh` พร้อมกันหลาย request ด้วย token เดียวกัน จะสำเร็จแค่ request เดียว ที่เหลือได้ 401 (access token ที่ออกไปแล้วยังใช้ได้จนหมดอายุ แม้ logout แล้ว)
 
+`register` และ `login` รับเฉพาะ JSON และจำกัด 10 ครั้งต่อ 15 นาทีต่อ IP (แยกนับแต่ละ endpoint เกินแล้วได้ 429) ตัวนับอยู่ในหน่วยความจำ จึงเริ่มใหม่เมื่อ restart
+
 **Deploy:** รัน `npx prisma migrate deploy` — migration นี้ทำให้ user ทุกคนต้อง login ใหม่หนึ่งครั้ง
 
 ## Photo upload (Cloudflare R2)
 
-Client (web/Android) ขอ presigned URL จาก `POST /visits/:id/photos/presign` แล้วอัปโหลดไฟล์ตรงไปที่ R2 ด้วย `PUT` (ไม่ผ่าน backend) จากนั้นเรียก `POST /visits/:id/photos` เพื่อบันทึก public URL ลง DB
+Client (web/Android) ขอ presigned URL จาก `POST /visits/:id/photos/presign` แล้วอัปโหลดไฟล์ตรงไปที่ R2 ด้วย `PUT` (ไม่ผ่าน backend) จากนั้นเรียก `POST /visits/:id/photos` เพื่อบันทึก public URL ลง DB (รับเฉพาะ `publicUrl` ที่ออกให้ visit นั้น)
+
+ลิงก์อัปโหลดผูกกับ `contentType` และ `size` ที่ขอ: `PUT` ต้องส่ง `Content-Type` และขนาดไฟล์ตรงกัน
 
 ต้องตั้งค่าใน `.env` ก่อนใช้งานจริง:
 

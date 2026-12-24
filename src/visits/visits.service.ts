@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -23,6 +24,11 @@ const EXTENSION_BY_CONTENT_TYPE: Record<string, string> = {
   'image/webp': 'webp',
 };
 
+// The file name presignPhoto generates: <uuid>.<extension>
+const UPLOAD_FILE_NAME = new RegExp(
+  `^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(${Object.values(EXTENSION_BY_CONTENT_TYPE).join('|')})$`,
+);
+
 @Injectable()
 export class VisitsService {
   private readonly s3: S3Client;
@@ -42,6 +48,8 @@ export class VisitsService {
     this.s3 = new S3Client({
       region: 'auto',
       endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      // Otherwise the SDK signs an empty-body checksum into upload links.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: this.config.get<string>('R2_ACCESS_KEY_ID') ?? '',
         secretAccessKey: this.config.get<string>('R2_SECRET_ACCESS_KEY') ?? '',
@@ -185,14 +193,22 @@ export class VisitsService {
         Bucket: this.bucket,
         Key: key,
         ContentType: dto.contentType,
+        ContentLength: dto.size,
       }),
-      { expiresIn: 300 },
+      // content-type is left unsigned unless asked for.
+      { expiresIn: 300, signableHeaders: new Set(['content-type']) },
     );
     return { uploadUrl, publicUrl: `${this.publicUrl}/${key}` };
   }
 
   async addPhoto(userId: string, visitId: string, url: string) {
     await this.findOwnedVisit(userId, visitId);
+    // Deleting a photo deletes its file, so a visit may only point at files
+    // uploaded for it.
+    const prefix = `${this.publicUrl}/visits/${visitId}/`;
+    if (!url.startsWith(prefix) || !UPLOAD_FILE_NAME.test(url.slice(prefix.length))) {
+      throw new BadRequestException('Photo URL was not issued for this visit');
+    }
     return this.prisma.visitPhoto.create({
       data: { visitId, url },
     });
