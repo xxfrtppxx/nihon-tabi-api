@@ -9,10 +9,11 @@ import { GeoModule } from './geo/geo.module';
 import { VisitsModule } from './visits/visits.module';
 import { StatsModule } from './stats/stats.module';
 import { TripsModule } from './trips/trips.module';
+import { validateEnv } from './auth/validate-env';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', 'geo-data'),
       serveRoot: '/geo/files',
