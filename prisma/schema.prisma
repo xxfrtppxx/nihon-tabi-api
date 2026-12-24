@@ -18,14 +18,28 @@ model User {
   passwordHash     String   @map("password_hash")
   displayName      String   @map("display_name")
   avatarUrl        String?  @map("avatar_url")
-  refreshTokenHash String?  @map("refresh_token_hash")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
-  visits Visit[]
-  trips  Trip[]
+  visits   Visit[]
+  trips    Trip[]
+  sessions Session[]
 
   @@map("users")
+}
+
+// One row per signed-in device, so each can refresh and log out on its own.
+model Session {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  tokenHash String   @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
 }
 
 model Prefecture {
