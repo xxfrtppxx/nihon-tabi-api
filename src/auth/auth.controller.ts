@@ -71,10 +71,10 @@ export class AuthController {
   @HttpCode(200)
   @UseGuards(JwtAuthGuard)
   async logout(
-    @CurrentUser() user: { userId: string },
+    @CurrentUser() user: { sessionId: string },
     @Res({ passthrough: true }) res: Response,
   ) {
     res.clearCookie(REFRESH_COOKIE, { path: REFRESH_COOKIE_PATH });
-    return this.authService.logout(user.userId);
+    return this.authService.logout(user.sessionId);
   }
 }

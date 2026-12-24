@@ -36,7 +36,7 @@ geo-data/
 
 ## Data model
 
-ดูรายละเอียด entity ทั้งหมดที่ SYSTEM_DESIGN.md ส่วน "Data model (core)" — ย่อ: `users`, `prefectures`, `municipalities`, `visits`, `visit_photos`, `trips`, `trip_days`
+ดูรายละเอียด entity ทั้งหมดที่ SYSTEM_DESIGN.md ส่วน "Data model (core)" — ย่อ: `users`, `sessions`, `prefectures`, `municipalities`, `visits`, `visit_photos`, `trips`, `trip_days`
 
 ## Map data (GADM → GeoJSON → seed)
 
@@ -64,7 +64,7 @@ npm run start:dev           # http://localhost:3000
 POST   /auth/register
 POST   /auth/login
 POST   /auth/refresh
-POST   /auth/logout          (ต้องมี access token)
+POST   /auth/logout          (ต้องมี access token) -- ออกจากระบบเฉพาะ session/อุปกรณ์นี้
 
 GET    /users/me             (ต้องมี access token)
 PATCH  /users/me
@@ -101,6 +101,10 @@ DELETE /trips/:id/days/:dayId
 ## Auth: refresh token
 
 `register`/`login`/`refresh` ตั้ง refresh token เป็น httpOnly cookie (`Secure; SameSite=None; Path=/auth`) ให้อัตโนมัติ — เว็บไม่ต้องเก็บ/ส่งเองเลย (แค่ต้องเรียก fetch ด้วย `credentials: "include"`) ส่วน response body ยังมี `refreshToken` แถมมาด้วยเผื่อ client ที่ไม่มี cookie jar แบบเบราว์เซอร์ (เช่น Android ตาม SYSTEM_DESIGN.md) — `POST /auth/refresh` รับ token จาก cookie ก่อน ถ้าไม่มีค่อย fallback ไปอ่านจาก body `{ refreshToken }`
+
+แต่ละครั้งที่ `register`/`login` จะสร้าง session ของตัวเอง (ตาราง `sessions`) เว็บและ Android จึง login พร้อมกันได้ และ `logout` ออกเฉพาะ session ปัจจุบัน — refresh token ใช้ได้ครั้งเดียว ใช้แล้วต้องเปลี่ยนไปใช้ตัวใหม่ที่ได้กลับมา ถ้าเรียก `refresh` พร้อมกันหลาย request ด้วย token เดียวกัน จะสำเร็จแค่ request เดียว ที่เหลือได้ 401 (access token ที่ออกไปแล้วยังใช้ได้จนหมดอายุ แม้ logout แล้ว)
+
+**Deploy:** รัน `npx prisma migrate deploy` — migration นี้ทำให้ user ทุกคนต้อง login ใหม่หนึ่งครั้ง
 
 ## Photo upload (Cloudflare R2)
 
